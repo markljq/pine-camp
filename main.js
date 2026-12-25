@@ -231,8 +231,7 @@ metal.roughness=.32;metal.color.setHex(0x53565a)
 const tent=item(1.16,-1.94,-.43,7,5),cloth=mat(0xefad60,{emissive:0x391705}),lining=mat(0xbd7340),trim=mat(0x92481f)
 finish(cloth,linen,.007);finish(lining,linen,.005)
 box(tent,trim,0,.125,0,4.12,.22,2.97,.06)
-box(tent,lining,0,.54,-1.43,4,.94,.05)
-surface(tent,lining,[[[-2,1,-1.43],[2,1,-1.43]],[[0,3,-1.43],[0,3,-1.43]]])
+
 function canopy(s,z){
  return Array.from({length:27},(_,i)=>{
   const u=i/26,edge=1-(z/1.62)**2
@@ -241,14 +240,22 @@ function canopy(s,z){
  })
 }
 for(let s of [-1,1]){
- box(tent,cloth,2*s,.55,0,.06,.94,2.92)
+ // Match wall tops to the curved flysheet along the whole seam.
+ const rear=canopy(s,-1.43).slice(0,24)
+ rear.push([s*2,rear.at(-1)[1]-.033,-1.43])
+ surface(tent,lining,[rear.map(([x,,z])=>[x,.21,z]),rear])
+ const side=Array.from({length:39},(_,i)=>{
+  const z=-1.43+2.9*i/38,row=canopy(s,z)
+  return V(...row[23]).lerp(V(...row[24]),2*26/2.21-23).toArray()
+ })
+ surface(tent,cloth,[side.map(([x,,z])=>[x,.21,z]),side])
  const roof=z=>canopy(s,z)
  let rows=Array.from({length:43},(_,i)=>roof(-1.62+i*3.24/42))
  surface(tent,cloth,rows)
  for(let z of [-1.62,1.62])wire(tent,cream,roof(z),.024)
  wire(tent,trim,rows.map(a=>a.at(-1)),.021)
  for(let z of [-1.42,1.42]){
- rod(tent,wood,[s*2,0,z],[s*2,1.1,z],.035)
+ rod(tent,wood,[s*1.968,0,z],[s*1.968,1.048,z],.031)
  rod(tent,cream,[s*2.15,.95,z],[s*2.84,.08,z*1.25],.011)
  rod(tent,metal,[s*2.83,0,z*1.25],[s*2.88,.19,z*1.25],.024)}
  let curtain=[[[0,3,1.47],[0,3,1.47]],[[0,2.56,1.5],[s*.55,2.33,1.48]],[[s*.68,1.59,1.49],[s*1.38,1.5,1.48]],[[s*1.15,.75,1.5],[s*2,1,1.46]],[[s*1.1,.22,1.49],[s*2,.22,1.46]]]
@@ -269,9 +276,10 @@ cyl(fire,dark,0,.035,0,.88,.92,.06,24)
 const leatherGrain=mat(0x6e3923)
 const charred=finish(mat(0x653729),hide,.055)
 const woodcut=finish(mat(0xd08a57),timber,.01)
+const fireStones=[0x776962,0x635851,0x97857a,0x685c51].map(c=>finish(mat(c),granite,.05))
 for(let i=0;i<19;i++){
  const a=tau*i/19
- const m=finish(mat([0x776962,0x635851,0x97857a,0x685c51][i%4]),granite,.05)
+ const m=fireStones[i%4]
  let stone=rock(fire,m,.92*cos(a),.084,.92*sin(a),.159+grain()*.071,.113+grain()*.124,.18,1)
  stone.rotation.set(.46*grain(),a,.33*grain())
  let pos=stone.geometry.attributes.position
@@ -295,7 +303,15 @@ for(let i=0;i<10;i++){
   rod(log,j%3?charred:dark,[.113*cos(b),grain()*.18,.113*sin(b)],[.095*cos(b+.074),h*(.42+grain()*.54),.095*sin(b+.074)],.013,.004,5)
  }
 }
-for(let i=0;i<50;i++)rock(fire,unlit(i%2?0xff4400:0xffad14),rnd()-.5,.136,rnd()-.5,.08,.055,.08)
+// Two instanced draws for the coal bed and moving sparks.
+const particleMatrix=new T.Matrix4()
+function embers(count,color){
+ const batch=put(fire,new T.InstancedMesh(new T.DodecahedronGeometry(1),unlit(0xffffff),count))
+ for(let i=0;i<count;i++)batch.setColorAt(i,new T.Color(color(i)))
+ return batch
+}
+const coals=embers(50,i=>i%2?0xff4400:0xffad14)
+for(let i=0;i<coals.count;i++)coals.setMatrixAt(i,particleMatrix.makeScale(.08,.055,.08).setPosition(rnd()-.5,.136,rnd()-.5))
 const flameClock={value:0}
 const fireSkin=new T.ShaderMaterial({
  uniforms:{time:flameClock},transparent:true,depthWrite:false,
@@ -331,7 +347,10 @@ const heart=halo(fire,0,.71,0,1.49,0xff9e22,.42);heart.renderOrder=4
 const smoke=Array.from({length:9},()=>halo(fire,0,1,0,.46,0xb4aab1,.035))
 const light=put(fire,new T.PointLight(0xff9224,15,7,1.65),0,.98,0),flare=halo(fire,0,.87,0,3.75,0xff5d09,.59)
 flare.renderOrder=5
-const sparks=Array.from({length:64},(_,i)=>rock(fire,unlit(i%3?0xffab31:0xffec97),0,0,0,.009,.026,.009))
+const sparks=embers(64,i=>i%3?0xffab31:0xffec97)
+sparks.instanceMatrix.setUsage(T.DynamicDrawUsage)
+sparks.userData.particle=true
+sparks.frustumCulled=false
 const lamp=item(-2.42,-.82,0,.9,.8),lantern=group(lamp)
 function lathe(p,c,pts){return mesh(p,new T.LatheGeometry(pts.map(a=>new T.Vector2(...a)),24),c)}
 lathe(lantern,metal,[[0,0],[.2,0],[.199,.044],[.17,.055],[.159,.124],[.1,.17],[.1,.2],[.15,.22],[0,.22]])
@@ -348,11 +367,11 @@ let wick=lathe(lantern,unlit(0xfff8cc),[[.01,-.63],[.047,-.52],[.063,-.27],[.053
 wick.position.y=.395
 const chair=item(-2.96,.96,.79,2.55,2.3)
 for(let s of [-1,1]){
- for(let k of [-1,1])rod(chair,metal,[s*.55,.03,k*.49],[s*.55,.68,-k*.46],.034)
+ for(let k of [-1,1])rod(chair,metal,[s*(.55+k*.036),.03,k*.49],[s*(.55+k*.036),.68,-k*.46],.034)
  rod(chair,metal,[s*.55,.61,-.37],[s*.625,1.56,-.68],.034)
  rod(chair,wood,[s*.57,.8,-.49],[s*.57,.77,.39],.047)
  rod(chair,metal,[s*.55,.42,.12],[s*.57,.76,.34],.025)
- cyl(chair,gold,s*.55,.355,0,.055,.055,.084).rotation.z=pi/2}
+ cyl(chair,gold,s*.55,.355,.015,.049,.049,.167).rotation.z=pi/2}
 let seat=[[-.68,1.56,.625],[-.53,1.11,.592],[-.39,.64,.55],[.04,.564,.55],[.48,.65,.55]].map(([z,y,w])=>[[-w,y,z],[0,y-.09,z-.024],[w,y,z]])
 surface(chair,finish(mat(0xe1ae73),linen,.007),seat.map(([a,b,c],j)=>Array.from({length:21},(_,i)=>{
  const p=V(...a).lerp(V(...c),i/20)
@@ -363,10 +382,11 @@ surface(chair,finish(mat(0xe1ae73),linen,.007),seat.map(([a,b,c],j)=>Array.from(
 for(let i of [0,2])wire(chair,cream,seat.map(a=>a[i]),.023)
 for(let row of [seat[0],seat[4]])wire(chair,cream,row,.023)
 const table=item(-2.58,-.87,.05,3.4,2)
-for(let i=0;i<7;i++)box(table,finish(mat(i%2?0xc78652:0xb36f45),timber,.006),0,.914,(i-3)*.146,2.05,.078,.14,.016)
-for(let s of [-1,1])for(let k of [-1,1])rod(table,metal,[s*.86,.02,k*.43],[-s*.69,.89,k*.43],.03)
+const boards=[0xb36f45,0xc78652].map(c=>finish(mat(c),timber,.006))
+for(let i=0;i<7;i++)box(table,boards[i%2],0,.914,(i-3)*.146,2.05,.078,.14,.016)
+for(let s of [-1,1])for(let k of [-1,1])rod(table,metal,[s*.86,.026,k*(.423+s*.032)],[-s*.69,.89,k*(.423+s*.032)],.03)
 function mug(p,x,y,z){let g=group(p,x,y,z);cyl(g,cream,0,.115,0,.114,.101,.23);cyl(g,dark,0,.232,0,.1,.1,.005);wire(g,cream,[[.096,.179,0],[.186,.173,0],[.187,.063,0],[.096,.054,0]],.017)}
-mug(table,.58,.955,.13);cyl(table,cream,.29,.979,-.18,.221,.16,.046)
+mug(table,.774,.955,.228);cyl(table,cream,.566,.979,-.194,.221,.16,.046)
 const pot=item(2.42,1.13,-.21,2.3,2)
 for(let s of [-1,1])for(let k of [-1,1])rod(pot,metal,[s*.57,.012,k*.45],[s*.43,.56,k*.31],.024)
 for(let j=-3;j<=3;j++)rod(pot,metal,[-.51,.56,j*.11],[.51,.56,j*.11],.023)
@@ -376,7 +396,7 @@ lathe(pot,metal,[[0,.58],[.31,.58],[.389,.65],[.406,.97],[.43,1],[.397,1.038],[.
 cyl(pot,gold,0,1.129,0,.071,.051,.076)
 wire(pot,metal,[[-.413,.96,0],[-.382,1.29,0],[0,1.52,0],[.382,1.29,0],[.413,.96,0]],.021)
 for(let s of [-1,1])rock(pot,gold,s*.399,.966,0,.052,.052,.05)
-mug(pot,.57,0,.26)
+mug(pot,.683,0,.205)
 const pack=item(3.81,-.06,-.68,2.6,1.9),olive=mat(0x777347)
 finish(olive,linen,.008)
 box(pack,olive,0,.598,0,1.01,1.19,.62,.17)
@@ -411,7 +431,7 @@ function badge(parent,x,y,z,scale){
 for(const s of [-1,1]){
  // Stitching, pole fittings, tension adjustment and quilted sleeping bags
  for(const z of [-1.42,1.42]){
-  cyl(tent,gold,2*s,1.046,z,.046,.046,.071)
+  cyl(tent,gold,1.968*s,1.018,z,.039,.039,.054)
   box(tent,leather,s*2.557,.443,z*1.147,.108,.045,.05,.009).rotation.z=-s*.89
   hoop(tent,copper,s*2.833,.113,z*1.25,.043,.01,0)
  }
@@ -440,11 +460,12 @@ badge(chair,0,1.313,-.582,1.06).rotation.x=-.3
 for(let s of [-1,1]){
  wire(chair,thread,seat.map(row=>{let [x,y,z]=row[s>0?2:0];return [x*.94,y+.003,z+.009]}),.006)
  for(const k of [-1,1]){
-  cyl(chair,dark,.55*s,.035,.49*k,.048,.06,.066)
-  cyl(table,metal,.86*s,.03,.43*k,.047,.057,.056)
+  cyl(chair,dark,(.55+.036*k)*s,.035,.49*k,.048,.06,.066)
+  cyl(table,metal,.86*s,.03,(.423+s*.032)*k,.047,.057,.056)
   rock(chair,gold,.57*s,.821,k*.311,.018,.016,.018)
  }
  for(let j=0;j<7;j++)cyl(table,gold,s*.927,.953,(j-3)*.146,.012,.013,.006,8)
+ rod(table,gold,[0,.505,s*.348],[0,.505,s*.498],.042)
  box(table,metal,s*.925,.85,0,.06,.064,1.02,.01)
 }
 const kettle=group(table,-.569,.957,-.062)
@@ -455,10 +476,10 @@ wire(kettle,metal,[[-.176,.22,0],[-.196,.39,0],[0,.496,0],[.18,.39,0],[.176,.22,
 rod(kettle,copper,[-.139,.107,0],[-.317,.298,0],.079,.04)
 hoop(kettle,gold,-.315,.296,0,.041,.007)
 for(let i=0;i<3;i++){
- const bun=rock(table,0xd68b3c,.24+.062*i,1.033+i*.014,-.18,.074,.051,.124,1)
+ const bun=rock(table,0xd68b3c,.462+.104*i,1.047,-.194,.051,.046,.114,1)
  bun.rotation.y=i*.16
 }
-for(const [p,x,y,z] of [[pot,.57,0,.26],[table,.58,.955,.13]]){
+for(const [p,x,y,z] of [[pot,.683,0,.205],[table,.774,.955,.228]]){
  hoop(p,metal,x,y+.23,z,.112,.009)
  hoop(p,metal,x,y+.022,z,.103,.007)
 }
@@ -512,11 +533,65 @@ wire(pack,dark,[[-.188,1.194,-.18],[-.145,1.384,-.208],[.145,1.384,-.208],[.188,
 const actions=$('#actions'),mix=$('#mix'),love=$('#love')
 let commandDog,petHead
 const dog=item(0,0,0,1.16,1.98)
+// A single indexed sweep. The two fur colours share a ring instead of
+// meeting at the open ends of two tubes with unrelated tangents.
+function curledTail(parent,coat,bib){
+ const curve=new T.CatmullRomCurve3([
+  V(0,-.054,.048),V(0,.028,-.054),V(0,.135,-.152),
+  V(0,.291,-.122),V(0,.367,.012),V(0,.301,.158),
+  V(0,.231,.168),V(0,.181,.123)
+ ])
+ const g=new T.BufferGeometry(),points=[],uv=[],indices=[]
+ const steps=56,n=18,tip=.057,split=39
+ function ring(center,dir,radius,u){
+  const first=points.length/3
+  for(let j=0;j<n;j++){
+   const a=j*tau/n
+   points.push(radius*cos(a),center.y+radius*sin(a)*dir.z,center.z-radius*sin(a)*dir.y)
+   uv.push(u,.5+.5*cos(a))
+   if(first){
+    const p=first+j,q=first+(j+1)%n
+    indices.push(p-n,q-n,p,p,q-n,q)
+   }
+  }
+ }
+ for(let i=0;i<=steps;i++){
+  const t=i/steps
+  const radius=.084+.009*sin(t*pi)-.027*T.MathUtils.smoothstep(t,.52,1)
+  ring(curve.getPointAt(t),curve.getTangentAt(t),radius,t)
+ }
+ const end=curve.getPointAt(1),dir=curve.getTangentAt(1)
+ for(let i=1;i<6;i++){
+  const a=i*pi/12
+  ring(end.clone().addScaledVector(dir,tip*sin(a)),dir,tip*cos(a),1+.06*sin(a))
+ }
+ const last=points.length/3-n
+ for(const [base,center,reverse] of [[0,curve.getPointAt(0),true],[last,end.addScaledVector(dir,tip),false]]){
+  const pole=points.length/3
+  points.push(...center.toArray());uv.push(reverse?0:1.06,.5)
+  for(let j=0;j<n;j++){
+   const a=base+j,b=base+(j+1)%n
+   if(reverse)indices.push(pole,b,a)
+   else indices.push(pole,a,b)
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(indices);g.computeVertexNormals()
+ const seam=split*n*6
+ g.addGroup(0,seam,0)
+ g.addGroup(seam,indices.length-seam-n*3,1)
+ g.addGroup(indices.length-n*3,n*3,0)
+ const curl=mesh(parent,g,coat)
+ curl.material=[coat,bib];curl.name='CurledTail';curl.castShadow=curl.receiveShadow=true
+}
 function makePup(){
  const coat=mat(0xe68a3e,{emissive:0x261005}), bib=mat(0xffefd0,{emissive:0x261c12})
  const ink=mat(0x1c1110), scarf=mat(0xdb3025,{emissive:0x340404})
- const body=group(dog), head=group(dog), tail=group(dog)
- rock(body,coat,0,0,0,.225,.237,.451,1)
+ const body=group(dog), head=group(dog), tail=group(body)
+ const kerchief=group(head,0,-.174,.103)
+ const clothPanel=group(kerchief,0,.174,-.103)
+ rock(body,coat,0,0,0,.225,.237,.451,1).name='Torso'
  rock(body,bib,0,-.063,.082,.208,.192,.369,1)
  rock(body,bib,0,.02,.27,.209,.245,.197,1)
  finish(coat,hide,.002);finish(bib,linen,.001);finish(scarf,linen,.005)
@@ -525,10 +600,10 @@ function makePup(){
  rock(head,bib,0,-.063,.214,.141,.102,.122,1)
  for(let s of [-1,1]){
   for(let j=0;j<3;j++)rock(head,ink,s*(.065+j*.017),-.065-(j%2)*.016,.317-j*.012,.005,.005,.005,1)
-  wire(head,scarf,[[0,-.377,.14],[s*.096,-.261,.125],[s*.152,-.19,.12]],.006)
+  wire(clothPanel,scarf,[[0,-.377,.14],[s*.096,-.261,.125],[s*.152,-.19,.12]],.006)
   rock(head,coat,s*.214,.002,-.014,.068,.101,.115,2)
  }
- hoop(head,gold,0,-.264,.167,.034,.006,0)
+ hoop(clothPanel,gold,0,-.264,.167,.034,.006,0)
  rock(head,ink,0,-.019,.32,.057,.038,.034,1)
  const tongue=rock(head,0xff8980,0,-.155,.278,.044,.069,.022,1)
  wire(head,ink,[[-.089,-.102,.286],[-.055,-.121,.306],[0,-.098,.326],[.055,-.121,.306],[.089,-.102,.286]],.009)
@@ -551,15 +626,14 @@ function makePup(){
   }
  }
  rock(head,scarf,0,-.188,-.038,.235,.074,.216,1)
- surface(head,scarf,[[[-.17,-.177,.105],[.17,-.177,.105]],[[0,-.393,.136],[0,-.393,.136]]])
- rock(head,gold,0,-.264,.16,.034,.034,.015,1)
- wire(tail,coat,[[0,0,0],[0,.111,-.14],[0,.273,-.112],[0,.313,.021],[0,.266,.111]],.086)
- wire(tail,bib,[[0,.263,.11],[0,.194,.117],[0,.164,.061]],.074)
+ surface(clothPanel,scarf,[[[-.17,-.177,.105],[.17,-.177,.105]],[[0,-.393,.136],[0,-.393,.136]]])
+ rock(clothPanel,gold,0,-.264,.16,.034,.034,.015,1)
+ curledTail(tail,coat,bib)
  const smooth=x=>T.MathUtils.smoothstep(x,0,1)
- const up=V(0,1,0)
+ const up=V(0,1,0),delta=V(),goal=V(),hip=V(),foot=V(),knee=V()
  function segment(o,a,b,width){
   o.position.lerpVectors(a,b,.5)
-  const d=b.clone().sub(a)
+  const d=delta.subVectors(b,a)
   if(width)o.scale.set(width,d.length()*.5+.074,width*1.13)
   else o.scale.y=d.length()
   o.quaternion.setFromUnitVectors(up,d.normalize())
@@ -567,6 +641,20 @@ function makePup(){
  // Roll the skeleton around its spine without rotating the ground shadow.
  const spine=group(dog,0,.28,0),rig=group(spine,0,-.28,0)
  rig.add(...dog.children.filter(o=>o!==spine&&!o.userData.shadow))
+ const contactMeshes=[]
+ rig.traverse(o=>{if(o.isMesh)contactMeshes.push(o)})
+ // During a roll the support point moves from paws to shoulder, back and
+ // shoulder again. Solve that height from mesh vertices only while rolling.
+ function groundRoll(){
+  spine.updateMatrixWorld(true)
+  let floor=Infinity
+  for(const o of contactMeshes){
+   if(!o.visible)continue
+   const m=o.matrixWorld.elements,p=o.geometry.attributes.position.array
+   for(let i=0;i<p.length;i+=3)floor=Math.min(floor,m[1]*p[i]+m[5]*p[i+1]+m[9]*p[i+2]+m[13])
+  }
+  spine.position.y-=floor
+ }
  petHead=head
  let manual='',age=0,limit=0,sit=0,pet=0,blend=0,roll=0,queued='',rise=0
  commandDog=kind=>{
@@ -604,7 +692,7 @@ function makePup(){
   const tuck=manual==='roll'?smooth(age/.58)*smooth((2.77-age)/.61):0
   roll=manual==='roll'?tau*smooth((age-.54)/1.65):0
   spine.rotation.z=roll
-  spine.position.set(-.17*sin(roll),.28+.056*sin(roll)**2+.08*(1-cos(roll)),0)
+  spine.position.set(-.17*sin(roll),.28,0)
   love.hidden=pet<.15
   if(!manual&&actions.hidden)elapsed+=dt
   if(elapsed>=duration)next()
@@ -622,62 +710,67 @@ function makePup(){
   dog.position.set(-.34+1.57*cos(a),0,1.58+1.53*sin(a))
   dog.rotation.y=-a-.58*(1-run)
   const breath=sin(clock*2.6)*.009
-  const height=.435+breath+.034*run*cos(phase*2)-.202*sleep-.071*bow-.114*sit-.177*tuck
+  const height=.435+breath+.034*run*cos(phase*2)-.17*sleep-.071*bow-.114*sit-.177*tuck
   body.position.set(0,height,0)
   body.rotation.x=.461*bow-.56*sit+.046*run*sin(phase)
-  tail.position.set(0,height+.097+.146*bow-.136*sit,-.32)
+  tail.position.set(0,.123,-.317)
   tail.rotation.set(-.23*sleep,0,(.38+.22*run+.5*pet)*sin(clock*8)*(1-sleep)*(1-tuck)+sleep*1.42+sit*.87)
-  head.position.set(0,.691+breath-.426*sleep-.398*bow-.045*sit-.275*tuck+.03*pet*cos(clock*7)+.035*run*cos(phase*2-.42),.356-.139*sit+.098*tuck+.174*sleep+.217*bow)
+  head.position.set(0,.691+breath-.402*sleep-.398*bow-.045*sit-.275*tuck+.03*pet*cos(clock*7)+.035*run*cos(phase*2-.42),.356-.139*sit+.098*tuck+.174*sleep+.217*bow)
   head.rotation.set(.11*bow+.18*sleep+.036*sin(clock*3),(.21*sin(clock*1.49)+.16)*(1-sleep-run-bow),.12*sin(clock*1.7)*(1-sleep-run)+.14*sleep)
   head.rotation.z+=pet*(.28+.1*sin(clock*6))
   head.rotation.x-=.24*pet
   // Keep the weight over the hind paws while the chest rises.
   const sway=.014*sin(clock*2.9),bob=.012*sin(clock*3.65)
-  body.position.lerp(V(sway,.638+breath,-.23),stand)
+  body.position.lerp(goal.set(sway,.638+breath,-.23),stand)
   body.rotation.x=T.MathUtils.lerp(body.rotation.x,-1.405+.018*sin(clock*2.9),stand)
-  head.position.lerp(V(sway*1.6,1.082+breath,-.105),stand)
+  head.position.lerp(goal.set(sway*1.6,1.082+breath,-.105),stand)
   head.rotation.x-=.09*stand
-  tail.position.lerp(V(0,.4,-.411),stand)
+  // Turn the curl outwards at the extremes of a wag, clear of the rump.
+  tail.rotation.x-=.36*Math.abs(sin(tail.rotation.z))+.12*stand
   tail.rotation.z+=stand*.62
   eyes.forEach(e=>{
    e.scale.y=1-.93*Math.max(sleep,pet,smooth((cos(clock*1.87)-.983)/.017))
    e.children[1].visible=e.scale.y>.25
   })
-  tongue.visible=sleep<.15&&bow<.5
-  ears.forEach((e,i)=>e.rotation.z=(i?1:-1)*(-.22-.53*sleep+.073*sin(clock*6+i)))
+  // Fold the neckerchief back under the chin when the dog lies down.
+  kerchief.rotation.x=1.35*Math.max(sleep,bow,tuck)+.29*sit
+  tongue.visible=sleep<.15&&bow<.5&&tuck<.3
+  ears.forEach((e,i)=>e.rotation.z=(i?1:-1)*(-.22-.53*sleep-.94*tuck+.073*sin(clock*6+i)))
   for(const {s,front,upper,lower,paw} of legs){
    const dir=front?1:-1,x=.132*s
    const step=phase+(s*dir>0?pi:0)
-   const hip=V(x,height-dir*.117*bow+dir*.121*sit,.254*dir-.054*sit)
-   const foot=V(x,.058+.135*run*Math.max(0,sin(step)),dir*.266-.211*run*cos(step)+(front?.44*bow+.363*sleep:.24*sleep-.065*bow))
+   hip.set(x,height-dir*.117*bow+dir*.121*sit,.254*dir-.054*sit)
+   foot.set(x,.062+.135*run*Math.max(0,sin(step)),dir*.266-.211*run*cos(step)+(front?.44*bow+.363*sleep:.24*sleep-.065*bow))
    foot.z+=front?.047*sit:.265*sit
    foot.y+=tuck*(.106+.041*sin(age*11+dir))
    foot.x+=s*.05*tuck
-   const knee=hip.clone().lerp(foot,.49)
+   knee.lerpVectors(hip,foot,.49)
    knee.z-=dir*(.04+.084*run*Math.max(0,sin(step))+.079*sleep)
    knee.x+=s*(.053*sleep+.057*sit);if(!front){knee.y+=.068*sit;knee.z+=.086*sit}
    if(front){
     // Elbows stay beside the rib cage, wrists forward, toes curled down.
-    hip.lerp(V(s*.16+sway,.839+breath,-.124),stand)
-    knee.lerp(V(s*.182+sway,.674+breath,-.047),stand)
-    foot.lerp(V(s*.133+sway,.748+bob+s*.013,.139),stand)
+    hip.lerp(goal.set(s*.16+sway,.839+breath,-.124),stand)
+    knee.lerp(goal.set(s*.182+sway,.674+breath,-.047),stand)
+    foot.lerp(goal.set(s*.133+sway,.748+bob+s*.013,.139),stand)
    }else{
-    hip.lerp(V(s*.132,.394+breath,-.273),stand)
-    knee.lerp(V(s*.148,.224,-.175),stand)
-    foot.lerp(V(x,.058,-.266),stand)
+    hip.lerp(goal.set(s*.132,.394+breath,-.273),stand)
+    knee.lerp(goal.set(s*.148,.224,-.175),stand)
+    foot.lerp(goal.set(x,.062,-.266),stand)
    }
    segment(upper,hip,knee,front?.088:.115);segment(lower,foot,knee)
    paw.rotation.x=front?stand*(1.22+.06*sin(clock*4+s)):0
    paw.position.copy(foot);paw.position.z+=.034
    if(front)paw.position.y-=.061*stand
   }
+  if(roll>0&&roll<tau)groundRoll()
  }
 }
 const dogPortraitLight=put(dog,new T.PointLight(0xffd1a2,0,3),-.92,1.52,1.13)
 const animateDog=makePup()
 animateDog(0)
+const dogShape=new T.DodecahedronGeometry(1,3)
 dog.traverse(o=>{
- if(o.geometry?.type==='DodecahedronGeometry')o.geometry=new T.DodecahedronGeometry(1,3)
+ if(o.geometry?.type==='DodecahedronGeometry'){o.geometry.dispose();o.geometry=dogShape}
 })
 
 for(const root of items.slice(1))root.traverse(o=>{
@@ -710,7 +803,12 @@ function combineParts(parent){
   geos.forEach(g=>g.dispose())
  }
 }
-for(const p of [tent,table,chair,pack,pot,lantern,kettle,...fire.children.filter(o=>o.isGroup)])combineParts(p)
+// Flatten the log assemblies before batching, preserving the local rotations.
+for(const log of fire.children.filter(o=>o.isGroup)){
+ for(const part of [...log.children])fire.attach(part)
+ log.removeFromParent()
+}
+for(const p of [tent,table,chair,pack,pot,lantern,kettle,fire])combineParts(p)
 const paths=[
 'M2 20L11 4l11 16H2M8 20l4-7 4 7M18 7l2-4 3 6h-4M21 9v4',
 'M2 20L12 4l10 16H2M6 20l6-10 6 10M12 10v10M9 2l3 2 3-2',
@@ -761,6 +859,7 @@ function focusItem(i){
  selected=i;active(dock,i)
  items.forEach((g,j)=>{if(!j)return;g.visible=!i||i==j;if(g!==dog){g.position.copy(campsitePositions[j]);if(i===j)g.position.set(0,0,0)}})
  lamp.position.y=i?0:.956
+ if(!i)items.slice(1).forEach(g=>g.updateMatrixWorld(true))
  love.hidden=true
  const gesture=matchMedia('(pointer:coarse)').matches?'长按':'右键'
  $('#hint').innerHTML=icon(16)+'拖动旋转<i></i>'+(dog.visible?gesture+'小狗互动':'缩放查看')+'<i></i>'+(i?'点击全景返回':'点击单独查看')
@@ -773,7 +872,7 @@ function frame(){
  else{
  cam.zoom=Math.min(innerHeight<670?.8:1,aspect/.98)
  let g=items[selected],b=new T.Box3()
- g.updateWorldMatrix(true,true);g.traverse(o=>{if(o.isMesh&&!o.userData.shadow&&!sparks.includes(o))b.expandByObject(o,true)})
+ g.updateWorldMatrix(true,true);g.traverse(o=>{if(o.isMesh&&!o.userData.shadow&&!o.userData.particle)b.expandByObject(o,true)})
  target=b.getCenter(V());dist=b.getSize(V()).length()*1.68
  if(selected==2){target.y=.86;dist=5.1}
  if(g===dog){target.copy(dog.position);target.y=.55+dog.userData.lift;dist=2.9}
@@ -784,11 +883,17 @@ function frame(){
 }
 function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(Math.min(devicePixelRatio,1.65));r.setSize(innerWidth,innerHeight);frame()}
 onresize=resize;weather();focusItem(0);resize()
-let start,ray=new T.Raycaster()
+const pickMeshes=[]
+for(const root of items.slice(1))root.traverse(o=>{
+ if(o.isMesh&&!o.userData.shadow&&!o.userData.particle){
+  o.userData.ownerIndex=items.indexOf(root)
+  pickMeshes.push(o)
+ }
+})
+let start,hoverEvent,ray=new T.Raycaster()
 function pick(e){
- cam.updateMatrixWorld();items.slice(1).forEach(g=>g.updateMatrixWorld());ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
- let hit=ray.intersectObjects(items.slice(1).filter(g=>g.visible),true).find(h=>h.object.isMesh&&!h.object.userData.shadow)
- if(!hit)return 0;let o=hit.object;while(o.parent!==scene)o=o.parent;return items.indexOf(o)
+ cam.updateMatrixWorld();dog.updateMatrixWorld();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
+ return ray.intersectObjects(pickMeshes,false)[0]?.object.userData.ownerIndex||0
 }
 actions.querySelector('strong').insertAdjacentHTML('afterbegin',icon(17))
 const sound=document.createElement('button')
@@ -878,7 +983,8 @@ canvas.onpointerup=e=>{
 }
 canvas.onpointermove=e=>{
  if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>8)clearTimeout(hold)
- canvas.style.cursor=e.buttons?'grabbing':!selected&&pick(e)?'pointer':'grab'
+ hoverEvent=!e.buttons&&!selected&&e.pointerType==='mouse'?e:null
+ if(!hoverEvent)canvas.style.cursor=e.buttons?'grabbing':'grab'
 }
 onkeydown=e=>{
  if(e.key=='Escape'){
@@ -889,20 +995,22 @@ onkeydown=e=>{
 const cut=new T.Plane()
 r.localClippingEnabled=true
 for(let m of [leaf,tips,bark])m.clippingPlanes=[cut]
+const previousDog=V(),dogDelta=V()
 let last=0
 r.setAnimationLoop(ms=>{
  let t=ms*.001,dt=Math.min(.08,t-last);last=t
  if(dog.visible){
   dogPortraitLight.intensity=items[selected]===dog&&!day?3.1:0
-  const old=dog.position.clone(),oldLift=dog.userData.lift
+  const old=previousDog.copy(dog.position),oldLift=dog.userData.lift
   animateDog(dt)
   if(items[selected]===dog){
-   const shift=dog.position.clone().sub(old)
+   const shift=dogDelta.subVectors(dog.position,old)
    shift.y+=dog.userData.lift-oldLift
    cam.position.add(shift);ctl.target.add(shift)
   }
  }
  ctl.update(dt)
+ if(hoverEvent){canvas.style.cursor=!selected&&pick(hoverEvent)?'pointer':'grab';hoverEvent=null}
  if(dog.visible&&!love.hidden){
   cam.updateMatrixWorld()
   const point=petHead.getWorldPosition(V());point.y+=.41;point.project(cam)
@@ -913,6 +1021,7 @@ r.setAnimationLoop(ms=>{
  sky.material.uniforms.clock.value=t
  mist.forEach((o,i)=>{o.material.opacity=(day?.044:.107)+.026*sin(t*.28+i);o.position.y=1.07+.39*sin(i*32+t*.143)})
  let pulse=sin(t*12)+.6*sin(t*19.45)+.42*sin(t*33)
+ if(fire.visible){
  flameClock.value=t
  smoke.forEach((o,i)=>{
   let u=(t*.32+i/9)%1
@@ -921,9 +1030,15 @@ r.setAnimationLoop(ms=>{
  })
  light.intensity=(day?8:18)+pulse*1.6;flare.material.opacity=.55+pulse*.033
  flames.forEach((f,i)=>{f.scale.y=.96+.18*sin(t*7+i*4)+.085*sin(t*14+i);f.rotation.z=.115*sin(t*5+i)+.069*cos(t*4);f.rotation.y=.33*sin(t*6+i)})
- sparks.forEach((o,i)=>{let k=(t*(.31+i%7*.05)+i*.618)%1;o.position.set(.26*sin(i*42)+.19*sin(i+k*7)+k*k*.42,.48+k*(1.05+i%9*.145),cos(i*12)*.35);o.scale.setScalar(.014*(1-k));o.scale.y*=2.43})
- lantern.rotation.z=.014*sin(t*1.6);wick.scale.y=.155+.016*pulse;wick.rotation.z=.093*sin(t*8);bulb.intensity=2.32+.16*pulse;shine.material.opacity=(day?.46:.8)+.065*sin(t*9)
- steam.forEach((o,i)=>{
+ for(let i=0;i<sparks.count;i++){
+  const k=(t*(.31+i%7*.05)+i*.618)%1,w=.014*(1-k)
+  sparks.setMatrixAt(i,particleMatrix.makeScale(w,2.43*w,w).setPosition(
+   .26*sin(i*42)+.19*sin(i+k*7)+k*k*.42,.48+k*(1.05+i%9*.145),cos(i*12)*.35))
+ }
+ sparks.instanceMatrix.needsUpdate=true
+ }
+ if(lamp.visible){lantern.rotation.z=.014*sin(t*1.6);wick.scale.y=.155+.016*pulse;wick.rotation.z=.093*sin(t*8);bulb.intensity=2.32+.16*pulse;shine.material.opacity=(day?.46:.8)+.065*sin(t*9)}
+ if(pot.visible)steam.forEach((o,i)=>{
   let u=(t*.51+i*.1)%1
   o.position.set(.243+.105*sin(u*7+i)*u+.17*u*u,1.05+u*.83,.143+.043*cos(i+u*5))
   o.scale.set(.088+.26*u,.27+.26*u,1);o.material.opacity=.19*sin(u*pi)

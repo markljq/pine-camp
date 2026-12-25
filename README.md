@@ -51,7 +51,7 @@ npm run build
 - `template.html` 定义页面布局和响应式样式。
 - `build.cjs` 使用 esbuild 把脚本嵌入模板，输出 `index.html`。
 
-修改源文件后重新构建并打开 `index.html`。本机已安装 Microsoft Edge 时，可运行 `npm test` 验证七组装备的点选和镜头操作，运行 `node interaction-test.cjs` 检查声音和互动菜单，运行 `node dog-test.cjs` 检查小狗的动作截图和竖屏布局，运行 `npm run screenshots` 生成桌面与竖屏截图。
+修改源文件后重新构建并打开 `index.html`。本机已安装 Microsoft Edge 时，可运行 `npm test` 验证七组装备的点选和镜头操作，运行 `node interaction-test.cjs` 检查声音和互动菜单，运行 `node geometry-test.cjs` 检查尾巴封闭性、尾尖与躯干间距、动作触地和全景绘制次数，运行 `node dog-test.cjs` 检查小狗的动作截图和竖屏布局，运行 `npm run screenshots` 生成桌面与竖屏截图。
 
 ## 发布
 

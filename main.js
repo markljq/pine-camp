@@ -568,7 +568,7 @@ function makePup(){
  const spine=group(dog,0,.28,0),rig=group(spine,0,-.28,0)
  rig.add(...dog.children.filter(o=>o!==spine&&!o.userData.shadow))
  petHead=head
- let manual='',age=0,limit=0,sit=0,pet=0,blend=0,roll=0,queued=''
+ let manual='',age=0,limit=0,sit=0,pet=0,blend=0,roll=0,queued='',rise=0
  commandDog=kind=>{
   if(manual==='roll'&&age<2.32){queued=kind;return}
   manual=kind;age=0;limit={pet:3.4,sit:9,roll:2.8,stand:6}[kind]
@@ -597,6 +597,9 @@ function makePup(){
   const approach=(value,target,rate)=>T.MathUtils.damp(value,target,rate,dt)
   blend=approach(blend,manual?1:0,10)
   sit=approach(sit,manual==='sit'?1:0,6)
+  rise=T.MathUtils.clamp(rise+(manual==='stand'?1.47:-1.94)*dt,0,1)
+  const stand=smooth(rise)
+  dog.userData.lift=.215*stand
   pet=approach(pet,manual==='pet'?1:0,8)
   const tuck=manual==='roll'?smooth(age/.58)*smooth((2.77-age)/.61):0
   roll=manual==='roll'?tau*smooth((age-.54)/1.65):0
@@ -620,7 +623,7 @@ function makePup(){
   dog.rotation.y=-a-.58*(1-run)
   const breath=sin(clock*2.6)*.009
   const height=.435+breath+.034*run*cos(phase*2)-.202*sleep-.071*bow-.114*sit-.177*tuck
-  body.position.y=height
+  body.position.set(0,height,0)
   body.rotation.x=.461*bow-.56*sit+.046*run*sin(phase)
   tail.position.set(0,height+.097+.146*bow-.136*sit,-.32)
   tail.rotation.set(-.23*sleep,0,(.38+.22*run+.5*pet)*sin(clock*8)*(1-sleep)*(1-tuck)+sleep*1.42+sit*.87)
@@ -628,6 +631,14 @@ function makePup(){
   head.rotation.set(.11*bow+.18*sleep+.036*sin(clock*3),(.21*sin(clock*1.49)+.16)*(1-sleep-run-bow),.12*sin(clock*1.7)*(1-sleep-run)+.14*sleep)
   head.rotation.z+=pet*(.28+.1*sin(clock*6))
   head.rotation.x-=.24*pet
+  // Keep the weight over the hind paws while the chest rises.
+  const sway=.014*sin(clock*2.9),bob=.012*sin(clock*3.65)
+  body.position.lerp(V(sway,.638+breath,-.23),stand)
+  body.rotation.x=T.MathUtils.lerp(body.rotation.x,-1.405+.018*sin(clock*2.9),stand)
+  head.position.lerp(V(sway*1.6,1.082+breath,-.105),stand)
+  head.rotation.x-=.09*stand
+  tail.position.lerp(V(0,.4,-.411),stand)
+  tail.rotation.z+=stand*.62
   eyes.forEach(e=>{
    e.scale.y=1-.93*Math.max(sleep,pet,smooth((cos(clock*1.87)-.983)/.017))
    e.children[1].visible=e.scale.y>.25
@@ -645,8 +656,20 @@ function makePup(){
    const knee=hip.clone().lerp(foot,.49)
    knee.z-=dir*(.04+.084*run*Math.max(0,sin(step))+.079*sleep)
    knee.x+=s*(.053*sleep+.057*sit);if(!front){knee.y+=.068*sit;knee.z+=.086*sit}
+   if(front){
+    // Elbows stay beside the rib cage, wrists forward, toes curled down.
+    hip.lerp(V(s*.16+sway,.839+breath,-.124),stand)
+    knee.lerp(V(s*.182+sway,.674+breath,-.047),stand)
+    foot.lerp(V(s*.133+sway,.748+bob+s*.013,.139),stand)
+   }else{
+    hip.lerp(V(s*.132,.394+breath,-.273),stand)
+    knee.lerp(V(s*.148,.224,-.175),stand)
+    foot.lerp(V(x,.058,-.266),stand)
+   }
    segment(upper,hip,knee,front?.088:.115);segment(lower,foot,knee)
+   paw.rotation.x=front?stand*(1.22+.06*sin(clock*4+s)):0
    paw.position.copy(foot);paw.position.z+=.034
+   if(front)paw.position.y-=.061*stand
   }
  }
 }
@@ -753,7 +776,7 @@ function frame(){
  g.updateWorldMatrix(true,true);g.traverse(o=>{if(o.isMesh&&!o.userData.shadow&&!sparks.includes(o))b.expandByObject(o,true)})
  target=b.getCenter(V());dist=b.getSize(V()).length()*1.68
  if(selected==2){target.y=.86;dist=5.1}
- if(g===dog){target.copy(dog.position);target.y=.55;dist=2.9}
+ if(g===dog){target.copy(dog.position);target.y=.55+dog.userData.lift;dist=2.9}
  if(selected==1)dist*=.8;target.y-=dist*.042
  cam.position.copy(target).addScaledVector(V(g===dog?-.31:.24,.22,1).normalize(),dist)
  }
@@ -871,10 +894,11 @@ r.setAnimationLoop(ms=>{
  let t=ms*.001,dt=Math.min(.08,t-last);last=t
  if(dog.visible){
   dogPortraitLight.intensity=items[selected]===dog&&!day?3.1:0
-  const old=dog.position.clone()
+  const old=dog.position.clone(),oldLift=dog.userData.lift
   animateDog(dt)
   if(items[selected]===dog){
    const shift=dog.position.clone().sub(old)
+   shift.y+=dog.userData.lift-oldLift
    cam.position.add(shift);ctl.target.add(shift)
   }
  }

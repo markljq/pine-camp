@@ -18,7 +18,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
   await p.waitForTimeout(1300)
   await shot('sit')
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('audio')).every(a=>!a.paused&&a.loop&&a.currentTime>0))
-  for(const [label,name,delay] of [['站立','stand',950],['抚摸','pet',1200],['翻滚','roll',1570]]){
+  for(const [label,name,delay] of [['站立','stand',1600],['抚摸','pet',1200],['翻滚','roll',1570]]){
    await p.mouse.click(520,360,{button:'right'})
    await p.getByText(label,{exact:true}).click()
    assert(await p.locator('#actions').isHidden())

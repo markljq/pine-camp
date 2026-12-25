@@ -127,7 +127,7 @@ for(let y of [.055,.21,.62,.77])cyl(lantern,gold,0,y,0,y>.7?.11:.166,y>.7?.11:.1
 for(let s of [-1,1])wire(lantern,metal,[[s*.134,.1,0],[s*.228,.24,0],[s*.194,.56,0],[s*.14,.668,0]],.022)
 wire(lantern,gold,[[-.16,.65,0],[-.18,.98,0],[0,1.124,0],[.18,.98,0],[.16,.65,0]],.011)
 let wick=rock(lantern,unlit(0xfff5c4),0,.378,0,.075,.156,.075,1),shine=halo(lantern,0,.394,0,1.57,0xffad36,.83),bulb=put(lantern,new T.PointLight(0xffb446,2,4),0,.4,.12)
-const chair=item(-2.77,.96,.79,2.55,2.3)
+const chair=item(-2.96,.96,.79,2.55,2.3)
 for(let s of [-1,1]){
  for(let k of [-1,1])rod(chair,metal,[s*.55,.03,k*.49],[s*.55,.68,-k*.46],.034)
  rod(chair,metal,[s*.55,.61,-.37],[s*.625,1.56,-.68],.034)
@@ -165,6 +165,112 @@ for(let s of [-1,1]){
  rod(pack,dark,[s*.27,1.284,0],[s*.35,1.284,0],.195)
  wire(pack,wood,[[s*.25,1.06,-.28],[s*.35,.78,-.524],[s*.31,.18,-.29]],.056)}
 
+// Shiba, local +Z points toward the nose. Keep the paws grounded as the spine tilts.
+const dog=item(0,0,0,1.16,1.98)
+function makePup(){
+ const coat=mat(0xe68a3e,{emissive:0x261005}), bib=mat(0xffefd0,{emissive:0x261c12})
+ const ink=mat(0x1c1110), scarf=mat(0xdb3025,{emissive:0x340404})
+ const body=group(dog), head=group(dog), tail=group(dog)
+ rock(body,coat,0,0,0,.225,.237,.451,1)
+ rock(body,bib,0,-.063,.082,.208,.192,.369,1)
+ rock(body,bib,0,.02,.27,.209,.245,.197,1)
+ rock(head,coat,0,.015,0,.276,.245,.238,1)
+ rock(head,bib,0,-.078,.053,.268,.168,.218,1)
+ rock(head,bib,0,-.063,.214,.141,.102,.122,1)
+ rock(head,ink,0,-.019,.32,.057,.038,.034,1)
+ const tongue=rock(head,0xff8980,0,-.155,.278,.044,.069,.022,1)
+ wire(head,ink,[[-.089,-.102,.286],[-.055,-.121,.306],[0,-.098,.326],[.055,-.121,.306],[.089,-.102,.286]],.009)
+ const legs=[],eyes=[],ears=[]
+ for(const s of [-1,1]){
+  const ear=group(head,s*.165,.154,-.018)
+  cyl(ear,coat,0,.092,0,.014,.127,.243,5).scale.z=.72
+  surface(ear,0x993f32,[[[-.071,.024,.078],[.071,.024,.078]],[[0,.188,.032],[0,.188,.032]]])
+  ears.push(ear)
+  const eye=group(head,.121*s,.038,.211)
+  rock(eye,ink,0,0,0,.034,.04,.021,1)
+  rock(eye,unlit(0xffffff),-.008,.013,.017,.009,.01,.006)
+  rock(head,bib,.127*s,.112,.183,.038,.018,.018,1)
+  eyes.push(eye)
+  for(const front of [true,false]){
+   let upper=rock(dog,coat,0,0,0,1,1,1,1)
+   let lower=cyl(dog,bib,0,0,0,.077,.061,1,10)
+   let paw=rock(dog,bib,0,0,0,.081,.062,.112,1)
+   legs.push({s,front,upper,lower,paw})
+  }
+ }
+ rock(head,scarf,0,-.188,-.038,.235,.074,.216,1)
+ surface(head,scarf,[[[-.17,-.177,.105],[.17,-.177,.105]],[[0,-.393,.136],[0,-.393,.136]]])
+ rock(head,gold,0,-.264,.16,.034,.034,.015,1)
+ wire(tail,coat,[[0,0,0],[0,.111,-.14],[0,.273,-.112],[0,.313,.021],[0,.266,.111]],.086)
+ wire(tail,bib,[[0,.263,.11],[0,.194,.117],[0,.164,.061]],.074)
+ const smooth=x=>T.MathUtils.smoothstep(x,0,1)
+ const up=V(0,1,0)
+ function segment(o,a,b,width){
+  o.position.lerpVectors(a,b,.5)
+  const d=b.clone().sub(a)
+  if(width)o.scale.set(width,d.length()*.5+.074,width*1.13)
+  else o.scale.y=d.length()
+  o.quaternion.setFromUnitVectors(up,d.normalize())
+ }
+ const random=(a,b)=>a+Math.random()*(b-a)
+ let action='idle',elapsed=0,duration=random(3,5),queue=[],clock=0,loops=1
+ function next(){
+  if(!queue.length){
+   queue=['run','stretch','sleep']
+   for(let i=2;i>0;i--){let j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}
+  }
+  action=action==='idle'?queue.pop():'idle'
+  loops=Math.random()<.24?2:1
+  duration={idle:random(2.5,5),run:loops*random(4.3,5.2)+1.4,stretch:random(3.2,4.2),sleep:random(8,15)}[action]
+  elapsed=0
+ }
+ return dt=>{
+  clock+=dt;elapsed+=dt
+  if(elapsed>=duration)next()
+  const edge=Math.min(elapsed,duration-elapsed)
+  const sleep=action==='sleep'?smooth(edge/1.25):0
+  const bow=action==='stretch'?smooth(edge/.94):0
+  const run=action==='run'?smooth(edge/.65):0
+  // Ramp speed at the start and finish, keeping the steps tied to distance.
+  const ramp=.32
+  const travel=x=>x<0?0:x<ramp?x*x/(2*ramp):x-ramp/2
+  const length=duration-1.4
+  const progress=action==='run'?(travel(elapsed-.7)-travel(elapsed-.7-length+ramp))/(length-ramp):0
+  const a=.34+tau*loops*progress
+  const phase=progress*loops*tau*10
+  dog.position.set(-.34+1.57*cos(a),0,1.58+1.53*sin(a))
+  dog.rotation.y=-a-.58*(1-run)
+  const breath=sin(clock*2.6)*.009
+  const height=.435+breath+.034*run*cos(phase*2)-.202*sleep-.071*bow
+  body.position.y=height
+  body.rotation.x=.461*bow+.046*run*sin(phase)
+  tail.position.set(0,height+.097+.146*bow,-.32)
+  tail.rotation.set(-.23*sleep,0,(.38+.22*run)*sin(clock*(8))*(1-sleep)+sleep*1.42)
+  head.position.set(0,.691+breath-.426*sleep-.398*bow+.035*run*cos(phase*2-.42),.356+.174*sleep+.217*bow)
+  head.rotation.set(.11*bow+.18*sleep+.036*sin(clock*3),(.21*sin(clock*1.49)+.16)*(1-sleep-run-bow),.12*sin(clock*1.7)*(1-sleep-run)+.14*sleep)
+  eyes.forEach(e=>{
+   e.scale.y=1-.93*Math.max(sleep,smooth((cos(clock*1.87)-.983)/.017))
+   e.children[1].visible=e.scale.y>.25
+  })
+  tongue.visible=sleep<.15&&bow<.5
+  ears.forEach((e,i)=>e.rotation.z=(i?1:-1)*(-.22-.53*sleep+.073*sin(clock*6+i)))
+  for(const {s,front,upper,lower,paw} of legs){
+   const dir=front?1:-1,x=.132*s
+   const step=phase+(s*dir>0?pi:0)
+   const hip=V(x,height-dir*.117*bow,.254*dir)
+   const foot=V(x,.058+.135*run*Math.max(0,sin(step)),dir*.266-.211*run*cos(step)+(front?.44*bow+.363*sleep:.24*sleep-.065*bow))
+   const knee=hip.clone().lerp(foot,.49)
+   knee.z-=dir*(.04+.084*run*Math.max(0,sin(step))+.079*sleep)
+   knee.x+=s*.053*sleep
+   segment(upper,hip,knee,front?.088:.115);segment(lower,foot,knee)
+   paw.position.copy(foot);paw.position.z+=.034
+  }
+ }
+}
+const dogPortraitLight=put(dog,new T.PointLight(0xffd1a2,0,3),-.92,1.52,1.13)
+const animateDog=makePup()
+animateDog(0)
+
 const paths=[
 'M2 20L11 4l11 16H2M8 20l4-7 4 7M18 7l2-4 3 6h-4M21 9v4',
 'M2 20L12 4l10 16H2M6 20l6-10 6 10M12 10v10M9 2l3 2 3-2',
@@ -182,12 +288,13 @@ const paths=[
 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
 'M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5',
 'M7 7C-1 9 0 17 12 17s13-8 5-10M9 14l3 3-3 3M12 3v8',
-'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0ZM12 6v4']
+'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0ZM12 6v4',
+'M5 17Q12 4 19 17C21 24 14 20 12 20S3 24 5 17ZM4 9a1.8 2.5 0 1 0 .1 0M9 3a1.8 2.6 0 1 0 .1 0M15 3a1.8 2.6 0 1 0 .1 0M20 9a1.8 2.5 0 1 0 .1 0']
 const icon=n=>'<svg viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>'
 function buttons(id,names,icons,fn,labels=true){let p=$(id);return names.map((name,i)=>{let b=document.createElement('button');b.title=name;b.setAttribute('aria-label',name);b.innerHTML=icon(icons[i])+(labels?name:'');b.onclick=()=>fn(i,b);p.append(b);if(p.tagName!='NAV')b.className='single';return b})}
 function active(arr,i){arr.forEach((b,k)=>b.setAttribute('aria-pressed',k==i))}
 let selected=0,season=1,day=0
-const dock=buttons('#dock',['全景','帐篷','篝火','煤油灯','折叠椅','露营桌','炊具','背包'],[0,1,2,3,4,5,6,7],focusItem)
+const dock=buttons('#dock',['全景','帐篷','篝火','煤油灯','折叠椅','露营桌','炊具','背包','小狗'],[0,1,2,3,4,5,6,7,17],focusItem)
 const seasons=buttons('#season',['春','夏','秋','冬'],[8,9,10,11],i=>{season=i;weather()})
 const times=buttons('#time',['白天','夜晚'],[9,12],i=>{day=1-i;weather()},false)
 buttons('#full',['切换全屏'],[13],()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),false)
@@ -213,7 +320,7 @@ function focusItem(i){
  selected=i;active(dock,i)
  items.forEach((g,j)=>{if(!j)return;g.visible=!i||i==j;g.children[0].visible=true})
  lamp.position.y=i?0:.956
- $('#hint').innerHTML=icon(16)+'拖动旋转<i></i>缩放查看<i></i>'+(i?'点击全景返回':'点击装备单独查看')
+ $('#hint').innerHTML=icon(16)+'拖动旋转<i></i>缩放查看<i></i>'+(i?'点击全景返回':'点击单独查看')
  frame()
 }
 function frame(){
@@ -226,8 +333,9 @@ function frame(){
  g.updateWorldMatrix(true,true);g.traverse(o=>{if(o.isMesh&&!o.userData.shadow&&!sparks.includes(o))b.expandByObject(o,true)})
  target=b.getCenter(V());dist=b.getSize(V()).length()*1.68
  if(selected==2){target.y=.86;dist=5.1}
+ if(g===dog){target.copy(dog.position);target.y=.55;dist=2.9}
  if(selected==1)dist*=.8;target.y-=dist*.042
- cam.position.copy(target).addScaledVector(V(.24,.22,1).normalize(),dist)
+ cam.position.copy(target).addScaledVector(V(g===dog?-.31:.24,.22,1).normalize(),dist)
  }
  cam.updateProjectionMatrix();ctl.target.copy(target);ctl.minDistance=dist*.33;ctl.maxDistance=Math.max(dist*1.35,5);ctl.update()
 }
@@ -249,6 +357,15 @@ for(let m of [leaf,tips,bark])m.clippingPlanes=[cut]
 let last=0
 r.setAnimationLoop(ms=>{
  let t=ms*.001,dt=Math.min(.08,t-last);last=t
+ if(dog.visible){
+  dogPortraitLight.intensity=items[selected]===dog&&!day?3.1:0
+  const old=dog.position.clone()
+  animateDog(dt)
+  if(items[selected]===dog){
+   const shift=dog.position.clone().sub(old)
+   cam.position.add(shift);ctl.target.add(shift)
+  }
+ }
  ctl.update(dt);cut.normal.set(-cam.position.x,0,-cam.position.z).normalize();cut.constant=5.1;sky.position.copy(cam.position)
  let pulse=sin(t*12)+.6*sin(t*19.45)+.42*sin(t*33)
  light.intensity=20+pulse*1.6;flare.material.opacity=.55+pulse*.033

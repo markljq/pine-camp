@@ -6,6 +6,10 @@
 
 [![夏夜营地全景，帐篷前的篝火照亮折叠椅、灯和炊具](home.jpg)](https://markljq.github.io/pine-camp/)
 
+## 营地里的小柴犬
+
+戴红领巾的小狗会绕着篝火跑一两圈、伸懒腰，或趴下闭眼打盹。每轮动作的顺序和持续时间都会随机变化。点击小狗或底栏的爪印，镜头会跟着它走。拖动可以换角度，点「全景」回到营地。
+
 ## 探索营地
 
 | 操作 | 桌面与手机 |
@@ -37,7 +41,7 @@ npm run build
 - `template.html` 定义页面布局和响应式样式。
 - `build.cjs` 使用 esbuild 把脚本嵌入模板，输出 `index.html`。
 
-修改源文件后重新构建并打开 `index.html`。本机已安装 Microsoft Edge 时，可运行 `npm test` 验证七组装备的点选和镜头操作，运行 `npm run screenshots` 生成桌面与竖屏截图。
+修改源文件后重新构建并打开 `index.html`。本机已安装 Microsoft Edge 时，可运行 `npm test` 验证七组装备的点选和镜头操作，运行 `node dog-test.cjs` 检查小狗的动作截图和竖屏布局，运行 `npm run screenshots` 生成桌面与竖屏截图。
 
 ## 发布
 

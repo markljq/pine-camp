@@ -6,8 +6,29 @@ button{color:#eeeff3;background:none;border:0;cursor:pointer;padding:0;justify-c
 @media(max-width:870px){header{top:16px}.brand{font-size:18px;gap:6px}.brand svg{width:37px}small{font-size:8px;letter-spacing:3px}#dock button{width:9.7vw;height:57px;font-size:11px}#dock{gap:1px;padding:5px}aside{bottom:143px}.tools{gap:5px}footer{bottom:16px}#season button{width:51px}}
 @media(max-width:610px){#season{position:absolute;top:58px;left:50%;transform:translateX(-50%)}#season button{width:64px}.single{width:39px;height:39px}button{min-width:32px;height:31px}#dock button{width:10.2vw;min-width:0}#dock svg{width:23px}nav{padding:3px}}
 @media(max-height:540px){footer{bottom:6px}#hint{display:none}header{top:5px}#dock button{height:43px;gap:1px;width:min(9.6vw,60px);font-size:10px}#dock svg{height:21px}aside{bottom:10px}}
+.popup{position:fixed;z-index:6;border-radius:19px;background:#0e1622ed;box-shadow:0 8px 32px #0005;border:1px solid #ffffff38;padding:13px;backdrop-filter:blur(16px)}
+#actions[hidden],#mix[hidden],#love[hidden]{display:none}
+#actions{width:202px;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#actions strong{grid-column:span 2;color:#ffd59a;display:flex;gap:8px;align-items:center;padding:2px 5px 6px}
+#actions button,#mute{background:#ffffff13;border:1px solid #ffffff19;border-radius:12px;height:39px}
+#actions button:hover,#mute:hover{background:#ffd59a;color:#312419}
+#mix{top:86px;right:3%;width:242px}#mix label{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:11px 2px;font-size:13px}
+#mix input{accent-color:#ffd59a;width:137px}#mute{width:100%;font-size:13px}
+#love{position:fixed;color:#ff776b;text-shadow:0 0 13px #fb514f99;pointer-events:none;font-size:26px;transform:translate(-50%,-100%)}
+#love span{display:inline-block;animation:float 1.25s ease-out infinite}#love span:first-child{font-size:15px;animation-delay:-.6s}#love span:last-child{font-size:18px;animation-delay:-.3s}
+@keyframes float{from{opacity:0;transform:translateY(0) scale(.6)}30%{opacity:1}to{opacity:0;transform:translateY(-46px)}}
+@media(max-width:610px){#mix{top:123px}#hint{font-size:11px;letter-spacing:0;gap:4px;white-space:nowrap}}
+@media(max-width:360px){.brand{font-size:15px;letter-spacing:1px}.brand svg{width:27px}small{letter-spacing:2px}}
 </style>
 <body><canvas></canvas><div class="shade"></div>
 <header><div class="brand"><svg viewBox="0 0 52 52"><path d="M4 31a22 22 0 1 1 44 0M2 39l17-24 9 13 6-9 16 20H2M12 25l6-2 3 3 3-3M20 39l8-11M10 44h32M21 48h10"/><circle cx="30" cy="12" r="3"/></svg><div>松野营地<small>PINE CAMP</small></div></div><div class="tools"><nav id="season"></nav><nav id="time"></nav><div id="full"></div></div></header>
 <aside></aside><footer><div id="hint"></div><nav id="dock"></nav></footer>
+<div id="actions" class="popup" hidden role="group" aria-label="小狗互动"><strong>和小狗互动</strong><button>抚摸</button><button>坐</button><button>翻滚</button><button>站立</button></div>
+<div id="love" hidden><span>♥</span><span>♥</span><span>♥</span></div>
+<div id="mix" class="popup" hidden>
+<label>轻音乐<input type="range" min="0" max="100" value="24" id="tune"></label>
+<label>篝火声<input type="range" min="0" max="100" value="75" id="crackle"></label>
+<button id="mute">全部静音</button></div>
+<audio id="music" loop preload="none" src="music.mp3"></audio>
+<audio id="fire" loop preload="none" src="fire.mp3"></audio>
 <script>/*APP*/</script></body></html>

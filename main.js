@@ -509,6 +509,8 @@ for(let s of [-1,1]){
 }
 wire(pack,dark,[[-.188,1.194,-.18],[-.145,1.384,-.208],[.145,1.384,-.208],[.188,1.194,-.18]],.027)
 
+const actions=$('#actions'),mix=$('#mix'),love=$('#love')
+let commandDog,petHead
 const dog=item(0,0,0,1.16,1.98)
 function makePup(){
  const coat=mat(0xe68a3e,{emissive:0x261005}), bib=mat(0xffefd0,{emissive:0x261c12})
@@ -562,6 +564,16 @@ function makePup(){
   else o.scale.y=d.length()
   o.quaternion.setFromUnitVectors(up,d.normalize())
  }
+ // Roll the skeleton around its spine without rotating the ground shadow.
+ const spine=group(dog,0,.28,0),rig=group(spine,0,-.28,0)
+ rig.add(...dog.children.filter(o=>o!==spine&&!o.userData.shadow))
+ petHead=head
+ let manual='',age=0,limit=0,sit=0,pet=0,blend=0,roll=0,queued=''
+ commandDog=kind=>{
+  if(manual==='roll'&&age<2.32){queued=kind;return}
+  manual=kind;age=0;limit={pet:3.4,sit:9,roll:2.8,stand:6}[kind]
+  dog.userData.command=kind
+ }
  const random=(a,b)=>a+Math.random()*(b-a)
  let action='idle',elapsed=0,duration=random(3,5),queue=[],clock=0,loops=1
  function next(){
@@ -575,12 +587,28 @@ function makePup(){
   elapsed=0
  }
  return dt=>{
-  clock+=dt;elapsed+=dt
+  clock+=dt
+  if(actions.hidden)age+=dt
+  if(manual&&age>=limit){
+   manual='';dog.userData.command=''
+   if(queued){const todo=queued;queued='';commandDog(todo)}
+   if(action!=='run'){action='idle';elapsed=0;duration=random(2,4)}
+  }
+  const approach=(value,target,rate)=>T.MathUtils.damp(value,target,rate,dt)
+  blend=approach(blend,manual?1:0,10)
+  sit=approach(sit,manual==='sit'?1:0,6)
+  pet=approach(pet,manual==='pet'?1:0,8)
+  const tuck=manual==='roll'?smooth(age/.58)*smooth((2.77-age)/.61):0
+  roll=manual==='roll'?tau*smooth((age-.54)/1.65):0
+  spine.rotation.z=roll
+  spine.position.set(-.17*sin(roll),.28+.056*sin(roll)**2+.08*(1-cos(roll)),0)
+  love.hidden=pet<.15
+  if(!manual&&actions.hidden)elapsed+=dt
   if(elapsed>=duration)next()
   const edge=Math.min(elapsed,duration-elapsed)
-  const sleep=action==='sleep'?smooth(edge/1.25):0
-  const bow=action==='stretch'?smooth(edge/.94):0
-  const run=action==='run'?smooth(edge/.65):0
+  const sleep=action==='sleep'?smooth(edge/1.25)*(1-blend):0
+  const bow=action==='stretch'?smooth(edge/.94)*(1-blend):0
+  const run=action==='run'?smooth(edge/.65)*(1-blend):0
   // Ramp speed at the start and finish, keeping the steps tied to distance.
   const ramp=.32
   const travel=x=>x<0?0:x<ramp?x*x/(2*ramp):x-ramp/2
@@ -591,15 +619,17 @@ function makePup(){
   dog.position.set(-.34+1.57*cos(a),0,1.58+1.53*sin(a))
   dog.rotation.y=-a-.58*(1-run)
   const breath=sin(clock*2.6)*.009
-  const height=.435+breath+.034*run*cos(phase*2)-.202*sleep-.071*bow
+  const height=.435+breath+.034*run*cos(phase*2)-.202*sleep-.071*bow-.114*sit-.177*tuck
   body.position.y=height
-  body.rotation.x=.461*bow+.046*run*sin(phase)
-  tail.position.set(0,height+.097+.146*bow,-.32)
-  tail.rotation.set(-.23*sleep,0,(.38+.22*run)*sin(clock*(8))*(1-sleep)+sleep*1.42)
-  head.position.set(0,.691+breath-.426*sleep-.398*bow+.035*run*cos(phase*2-.42),.356+.174*sleep+.217*bow)
+  body.rotation.x=.461*bow-.56*sit+.046*run*sin(phase)
+  tail.position.set(0,height+.097+.146*bow-.136*sit,-.32)
+  tail.rotation.set(-.23*sleep,0,(.38+.22*run+.5*pet)*sin(clock*8)*(1-sleep)*(1-tuck)+sleep*1.42+sit*.87)
+  head.position.set(0,.691+breath-.426*sleep-.398*bow-.045*sit-.275*tuck+.03*pet*cos(clock*7)+.035*run*cos(phase*2-.42),.356-.139*sit+.098*tuck+.174*sleep+.217*bow)
   head.rotation.set(.11*bow+.18*sleep+.036*sin(clock*3),(.21*sin(clock*1.49)+.16)*(1-sleep-run-bow),.12*sin(clock*1.7)*(1-sleep-run)+.14*sleep)
+  head.rotation.z+=pet*(.28+.1*sin(clock*6))
+  head.rotation.x-=.24*pet
   eyes.forEach(e=>{
-   e.scale.y=1-.93*Math.max(sleep,smooth((cos(clock*1.87)-.983)/.017))
+   e.scale.y=1-.93*Math.max(sleep,pet,smooth((cos(clock*1.87)-.983)/.017))
    e.children[1].visible=e.scale.y>.25
   })
   tongue.visible=sleep<.15&&bow<.5
@@ -607,11 +637,14 @@ function makePup(){
   for(const {s,front,upper,lower,paw} of legs){
    const dir=front?1:-1,x=.132*s
    const step=phase+(s*dir>0?pi:0)
-   const hip=V(x,height-dir*.117*bow,.254*dir)
+   const hip=V(x,height-dir*.117*bow+dir*.121*sit,.254*dir-.054*sit)
    const foot=V(x,.058+.135*run*Math.max(0,sin(step)),dir*.266-.211*run*cos(step)+(front?.44*bow+.363*sleep:.24*sleep-.065*bow))
+   foot.z+=front?.047*sit:.265*sit
+   foot.y+=tuck*(.106+.041*sin(age*11+dir))
+   foot.x+=s*.05*tuck
    const knee=hip.clone().lerp(foot,.49)
    knee.z-=dir*(.04+.084*run*Math.max(0,sin(step))+.079*sleep)
-   knee.x+=s*.053*sleep
+   knee.x+=s*(.053*sleep+.057*sit);if(!front){knee.y+=.068*sit;knee.z+=.086*sit}
    segment(upper,hip,knee,front?.088:.115);segment(lower,foot,knee)
    paw.position.copy(foot);paw.position.z+=.034
   }
@@ -705,7 +738,9 @@ function focusItem(i){
  selected=i;active(dock,i)
  items.forEach((g,j)=>{if(!j)return;g.visible=!i||i==j;if(g!==dog){g.position.copy(campsitePositions[j]);if(i===j)g.position.set(0,0,0)}})
  lamp.position.y=i?0:.956
- $('#hint').innerHTML=icon(16)+'拖动旋转<i></i>缩放查看<i></i>'+(i?'点击全景返回':'点击单独查看')
+ love.hidden=true
+ const gesture=matchMedia('(pointer:coarse)').matches?'长按':'右键'
+ $('#hint').innerHTML=icon(16)+'拖动旋转<i></i>'+(dog.visible?gesture+'小狗互动':'缩放查看')+'<i></i>'+(i?'点击全景返回':'点击单独查看')
  frame()
 }
 function frame(){
@@ -729,13 +764,105 @@ onresize=resize;weather();focusItem(0);resize()
 let start,ray=new T.Raycaster()
 function pick(e){
  cam.updateMatrixWorld();items.slice(1).forEach(g=>g.updateMatrixWorld());ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
- let hit=ray.intersectObjects(items.slice(1),true).find(h=>h.object.isMesh&&!h.object.userData.shadow)
+ let hit=ray.intersectObjects(items.slice(1).filter(g=>g.visible),true).find(h=>h.object.isMesh&&!h.object.userData.shadow)
  if(!hit)return 0;let o=hit.object;while(o.parent!==scene)o=o.parent;return items.indexOf(o)
 }
-canvas.onpointerdown=e=>start=[e.clientX,e.clientY]
-canvas.onpointerup=e=>{if(!selected&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<5){let i=pick(e);if(i)focusItem(i)}}
-canvas.onpointermove=e=>canvas.style.cursor=e.buttons?'grabbing':!selected&&pick(e)?'pointer':'grab'
-onkeydown=e=>{if(e.key=='Escape')focusItem(0)}
+actions.querySelector('strong').insertAdjacentHTML('afterbegin',icon(17))
+const sound=document.createElement('button')
+sound.className='single';sound.title='营地声音';sound.setAttribute('aria-label','营地声音')
+$('.tools').insertBefore(sound,$('#full'))
+const tracks=[$('#music'),$('#fire')],sliders=[$('#tune'),$('#crackle')]
+let muted=false,started=false,context,gains=[]
+function levels(){
+ tracks.forEach((track,i)=>{
+  const volume=muted?0:sliders[i].valueAsNumber/100
+  if(gains[i])gains[i].gain.setTargetAtTime(volume,context.currentTime,.04)
+  else track.volume=volume
+ })
+ const audible=started&&!muted&&sliders.some(s=>s.valueAsNumber)
+ sound.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z '+(audible?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m-6 0 6-6')+'"/></svg>'
+ $('#mute').textContent=muted?'恢复声音':'全部静音'
+}
+function startSound(){
+ if(muted||document.hidden)return
+ if(!context&&window.AudioContext){
+  context=new AudioContext()
+  gains=tracks.map(track=>{
+   const gain=context.createGain()
+   gain.gain.value=0;track.volume=1
+   context.createMediaElementSource(track).connect(gain).connect(context.destination)
+   return gain
+  })
+ }
+ if(context?.state==='suspended')context.resume().catch(()=>{})
+ started=true;levels()
+ tracks.forEach(track=>{if(track.paused)track.play().catch(e=>{
+  if(e.name!=='AbortError'){started=false;levels()}
+ })})
+}
+levels()
+sound.onclick=()=>{mix.hidden=!mix.hidden;sound.setAttribute('aria-expanded',!mix.hidden);startSound()}
+$('#mute').onclick=()=>{muted=!muted;if(muted)tracks.forEach(t=>t.pause());else startSound();levels()}
+sliders.forEach(s=>s.oninput=()=>{muted=false;startSound()})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)tracks.forEach(t=>t.pause())
+ else if(started)startSound()
+})
+function closeActions(){actions.hidden=true}
+function showActions(e){
+ if(!dog.visible)return
+ mix.hidden=true;actions.hidden=false
+ actions.style.left=Math.max(8,Math.min(e.clientX+10,innerWidth-actions.offsetWidth-8))+'px'
+ actions.style.top=Math.max(8,Math.min(e.clientY-actions.offsetHeight/2,innerHeight-actions.offsetHeight-8))+'px'
+}
+actions.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+ commandDog(['pet','sit','roll','stand'][i]);closeActions()
+})
+document.addEventListener('pointerdown',e=>{
+ if(!actions.contains(e.target))closeActions()
+ if(!mix.contains(e.target)&&!sound.contains(e.target))mix.hidden=true
+ if(!started&&e.button===0)startSound()
+},true)
+let hold,held=false,suppressTap=false
+// Touch browsers may synthesize a click on the menu under the released finger.
+document.addEventListener('pointerdown',()=>{suppressTap=false},true)
+document.addEventListener('click',e=>{
+ if(suppressTap&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();suppressTap=false}
+},true)
+const dogHit=e=>dog.visible&&(items[selected]===dog||items[pick(e)]===dog)
+canvas.oncontextmenu=e=>{
+ e.preventDefault()
+ if(dogHit(e)||held){
+  if(e.pointerType==='touch'){held=true;suppressTap=true}
+  startSound();showActions(e)
+ }
+}
+canvas.onpointerdown=e=>{
+ clearTimeout(hold);start=null
+ held=false
+ if(e.button!==0||!e.isPrimary)return
+ start=[e.clientX,e.clientY]
+ if(e.pointerType!=='mouse'&&dogHit(e))hold=setTimeout(()=>{held=true;showActions(e)},520)
+}
+canvas.onpointercancel=()=>{clearTimeout(hold);start=null}
+canvas.onpointerup=e=>{
+ clearTimeout(hold)
+ if(held&&e.pointerType!=='mouse'){suppressTap=true;e.preventDefault()}
+ if(e.button===0&&!held&&!selected&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<5){
+  const i=pick(e);if(i)focusItem(i)
+ }
+ start=null
+}
+canvas.onpointermove=e=>{
+ if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>8)clearTimeout(hold)
+ canvas.style.cursor=e.buttons?'grabbing':!selected&&pick(e)?'pointer':'grab'
+}
+onkeydown=e=>{
+ if(e.key=='Escape'){
+  if(!actions.hidden||!mix.hidden){closeActions();mix.hidden=true}
+  else focusItem(0)
+ }
+}
 const cut=new T.Plane()
 r.localClippingEnabled=true
 for(let m of [leaf,tips,bark])m.clippingPlanes=[cut]
@@ -751,7 +878,14 @@ r.setAnimationLoop(ms=>{
    cam.position.add(shift);ctl.target.add(shift)
   }
  }
- ctl.update(dt);cut.normal.set(-cam.position.x,0,-cam.position.z).normalize();cut.constant=5.1;sky.position.copy(cam.position)
+ ctl.update(dt)
+ if(dog.visible&&!love.hidden){
+  cam.updateMatrixWorld()
+  const point=petHead.getWorldPosition(V());point.y+=.41;point.project(cam)
+  love.style.left=(point.x+1)*innerWidth*.5+'px'
+  love.style.top=(1-point.y)*innerHeight*.5+'px'
+ }
+ cut.normal.set(-cam.position.x,0,-cam.position.z).normalize();cut.constant=5.1;sky.position.copy(cam.position)
  sky.material.uniforms.clock.value=t
  mist.forEach((o,i)=>{o.material.opacity=(day?.044:.107)+.026*sin(t*.28+i);o.position.y=1.07+.39*sin(i*32+t*.143)})
  let pulse=sin(t*12)+.6*sin(t*19.45)+.42*sin(t*33)

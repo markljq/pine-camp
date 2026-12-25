@@ -1,0 +1,5 @@
+node_modules/
+*.zip
+*.jpg
+!home.jpg
+.env*
